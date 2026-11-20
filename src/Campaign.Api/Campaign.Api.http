@@ -1,0 +1,23 @@
+@Campaign.Api_HostAddress = http://localhost:5030
+
+GET {{Campaign.Api_HostAddress}}/health
+Accept: application/json
+
+###
+
+GET {{Campaign.Api_HostAddress}}/campaigns
+Accept: application/json
+
+###
+
+POST {{Campaign.Api_HostAddress}}/campaigns
+Content-Type: application/json
+
+{
+  "name": "Demo campaign",
+  "subject": "System notification",
+  "body": "Hello from the campaign API.",
+  "recipients": [
+    { "email": "recipient@example.com", "name": "Recipient" }
+  ]
+}
