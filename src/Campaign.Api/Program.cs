@@ -71,3 +71,5 @@ static async Task InitializeDatabaseAsync(WebApplication app)
         }
     }
 }
+
+public partial class Program { }

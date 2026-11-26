@@ -15,6 +15,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Admin.Client", "src\Admin.C
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Notification.Persistence", "src\Notification.Persistence\Notification.Persistence.csproj", "{C1CEF5D8-E62A-40A5-804E-691D60E589B9}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NotificationSystem.Tests", "tests\NotificationSystem.Tests\NotificationSystem.Tests.csproj", "{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -85,6 +89,18 @@ Global
 		{C1CEF5D8-E62A-40A5-804E-691D60E589B9}.Release|x64.Build.0 = Release|Any CPU
 		{C1CEF5D8-E62A-40A5-804E-691D60E589B9}.Release|x86.ActiveCfg = Release|Any CPU
 		{C1CEF5D8-E62A-40A5-804E-691D60E589B9}.Release|x86.Build.0 = Release|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Debug|x64.Build.0 = Debug|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Debug|x86.Build.0 = Debug|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Release|x64.ActiveCfg = Release|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Release|x64.Build.0 = Release|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Release|x86.ActiveCfg = Release|Any CPU
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -95,5 +111,6 @@ Global
 		{2225D7E4-1160-438E-98F8-9F9F340B8E89} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{EBBF0A83-9953-4442-AF60-D887212C6F6B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{C1CEF5D8-E62A-40A5-804E-691D60E589B9} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{A06CD15A-F2BB-4A5E-9945-B3C6924D99BA} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

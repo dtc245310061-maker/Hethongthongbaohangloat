@@ -100,7 +100,7 @@ Endpoints:
 |---|---|---|
 | `POST` | `/campaigns` | Tạo campaign và delivery jobs |
 | `GET` | `/campaigns` | Danh sách campaign; hỗ trợ `skip`, `take` |
-| `GET` | `/campaigns/{id}` | Chi tiết và thống kê Pending/Sent/Failed |
+| `GET` | `/campaigns/{id}` | Chi tiết và thống kê Pending/Processing/Sent/Failed |
 | `POST` | `/campaigns/{id}/start` | Bắt đầu; ghi outbox jobs trong cùng transaction |
 | `POST` | `/campaigns/{id}/retry` | Đưa các delivery Failed về Pending và xếp lại |
 | `GET` | `/campaigns/{id}/deliveries` | Tra cứu kết quả; hỗ trợ `status`, `skip`, `take` |
@@ -134,6 +134,7 @@ Worker hiện mô phỏng việc gửi thông báo bằng log, chưa gửi email
 ```powershell
 dotnet restore
 dotnet build NotificationSystem.sln
+dotnet test NotificationSystem.sln
 ```
 
 Khi chạy riêng API/Worker, cần có PostgreSQL và RabbitMQ sẵn sàng tại `localhost`; connection string và RabbitMQ settings có thể ghi đè qua environment variables. Khuyến nghị dùng Docker Compose để đảm bảo thứ tự khởi động và service name đồng nhất.

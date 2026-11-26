@@ -19,4 +19,16 @@ public sealed class Campaign
     public DateTimeOffset? CompletedAtUtc { get; set; }
 
     public List<Delivery> Deliveries { get; set; } = [];
+
+    public bool TryStart(DateTimeOffset startedAtUtc)
+    {
+        if (Status != CampaignStatus.Draft || Deliveries.Count == 0)
+        {
+            return false;
+        }
+
+        Status = CampaignStatus.Running;
+        StartedAtUtc = startedAtUtc;
+        return true;
+    }
 }

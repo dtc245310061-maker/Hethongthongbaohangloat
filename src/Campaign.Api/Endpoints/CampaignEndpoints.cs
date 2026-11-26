@@ -1,5 +1,5 @@
-using System.ComponentModel.DataAnnotations;
 using Campaign.Api.Contracts;
+using Campaign.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Notification.Persistence;
 using Notification.Persistence.Domain;
@@ -9,8 +9,6 @@ namespace Campaign.Api.Endpoints;
 
 public static class CampaignEndpoints
 {
-    private const int MaximumRecipients = 10_000;
-
     public static RouteGroupBuilder MapCampaignEndpoints(this RouteGroupBuilder group)
     {
         group.MapPost("/", CreateAsync).WithName("CreateCampaign");
@@ -23,60 +21,24 @@ public static class CampaignEndpoints
     }
 
     private static async Task<IResult> CreateAsync(
-        CreateCampaignRequest request,
+        CreateCampaignRequest? request,
         NotificationDbContext database,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 200)
+        if (!CampaignRequestValidator.TryValidate(request, out var validatedRequest, out var error))
         {
-            return Results.BadRequest(new { error = "Name is required and must be at most 200 characters." });
+            return Results.BadRequest(new { error });
         }
-
-        if (string.IsNullOrWhiteSpace(request.Subject) || request.Subject.Trim().Length > 300)
-        {
-            return Results.BadRequest(new { error = "Subject is required and must be at most 300 characters." });
-        }
-
-        if (string.IsNullOrWhiteSpace(request.Body) || request.Body.Length > 20_000)
-        {
-            return Results.BadRequest(new { error = "Body is required and must be at most 20000 characters." });
-        }
-
-        if (request.Recipients is null || request.Recipients.Count is 0 or > MaximumRecipients)
-        {
-            return Results.BadRequest(new { error = $"Provide between 1 and {MaximumRecipients} recipients." });
-        }
-
-        var emailValidator = new EmailAddressAttribute();
-        var recipients = new List<(string Email, string? Name)>();
-        foreach (var recipient in request.Recipients)
-        {
-            var email = recipient.Email?.Trim();
-            var name = recipient.Name?.Trim();
-            if (string.IsNullOrWhiteSpace(email)
-                || email.Length > 320
-                || !emailValidator.IsValid(email)
-                || name?.Length > 200)
-            {
-                return Results.BadRequest(new { error = "Each recipient must have a valid email and a name up to 200 characters." });
-            }
-
-            recipients.Add((email, string.IsNullOrEmpty(name) ? null : name));
-        }
-
-        recipients = recipients
-            .DistinctBy(recipient => recipient.Email, StringComparer.OrdinalIgnoreCase)
-            .ToList();
 
         var now = DateTimeOffset.UtcNow;
         var campaign = new CampaignEntity
         {
             Id = Guid.NewGuid(),
-            Name = request.Name.Trim(),
-            Subject = request.Subject.Trim(),
-            Body = request.Body,
+            Name = validatedRequest.Name,
+            Subject = validatedRequest.Subject,
+            Body = validatedRequest.Body,
             CreatedAtUtc = now,
-            Deliveries = recipients.Select(recipient => new Delivery
+            Deliveries = validatedRequest.Recipients.Select(recipient => new Delivery
             {
                 Id = Guid.NewGuid(),
                 RecipientEmail = recipient.Email,
@@ -123,8 +85,8 @@ public static class CampaignEndpoints
                 campaign.Status,
                 campaign.CreatedAtUtc,
                 campaign.StartedAtUtc,
-                campaign.Deliveries.Count(delivery =>
-                    delivery.Status == DeliveryStatus.Pending || delivery.Status == DeliveryStatus.Processing),
+                campaign.Deliveries.Count(delivery => delivery.Status == DeliveryStatus.Pending),
+                campaign.Deliveries.Count(delivery => delivery.Status == DeliveryStatus.Processing),
                 campaign.Deliveries.Count(delivery => delivery.Status == DeliveryStatus.Sent),
                 campaign.Deliveries.Count(delivery => delivery.Status == DeliveryStatus.Failed)))
             .ToListAsync(cancellationToken);
@@ -140,21 +102,42 @@ public static class CampaignEndpoints
         var campaign = await database.Campaigns
             .AsNoTracking()
             .Where(item => item.Id == id)
-            .Select(item => new CampaignDetailsResponse(
+            .Select(item => new
+            {
                 item.Id,
                 item.Name,
                 item.Subject,
                 item.Body,
                 item.Status,
                 item.CreatedAtUtc,
-                item.StartedAtUtc,
-                item.Deliveries.Count(delivery =>
-                    delivery.Status == DeliveryStatus.Pending || delivery.Status == DeliveryStatus.Processing),
-                item.Deliveries.Count(delivery => delivery.Status == DeliveryStatus.Sent),
-                item.Deliveries.Count(delivery => delivery.Status == DeliveryStatus.Failed)))
+                item.StartedAtUtc
+            })
             .SingleOrDefaultAsync(cancellationToken);
 
-        return campaign is null ? Results.NotFound() : Results.Ok(campaign);
+        if (campaign is null)
+        {
+            return Results.NotFound();
+        }
+
+        var statuses = await database.Deliveries
+            .AsNoTracking()
+            .Where(delivery => delivery.CampaignId == id)
+            .Select(delivery => delivery.Status)
+            .ToListAsync(cancellationToken);
+        var statistics = CampaignDeliveryStatistics.FromStatuses(statuses);
+
+        return Results.Ok(new CampaignDetailsResponse(
+            campaign.Id,
+            campaign.Name,
+            campaign.Subject,
+            campaign.Body,
+            campaign.Status,
+            campaign.CreatedAtUtc,
+            campaign.StartedAtUtc,
+            statistics.PendingCount,
+            statistics.ProcessingCount,
+            statistics.SentCount,
+            statistics.FailedCount));
     }
 
     private static async Task<IResult> StartAsync(
@@ -171,19 +154,18 @@ public static class CampaignEndpoints
             return Results.NotFound();
         }
 
-        if (campaign.Status != CampaignStatus.Draft)
-        {
-            return Results.Conflict(new { error = "Only draft campaigns can be started." });
-        }
-
         if (campaign.Deliveries.Count == 0)
         {
             return Results.Conflict(new { error = "A campaign without recipients cannot be started." });
         }
 
+        var startedAtUtc = DateTimeOffset.UtcNow;
+        if (!campaign.TryStart(startedAtUtc))
+        {
+            return Results.Conflict(new { error = "Only draft campaigns can be started." });
+        }
+
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-        campaign.Status = CampaignStatus.Running;
-        campaign.StartedAtUtc = DateTimeOffset.UtcNow;
         var outboxMessages = campaign.Deliveries
             .Where(delivery => delivery.Status == DeliveryStatus.Pending)
             .Select(delivery => new OutboxMessage

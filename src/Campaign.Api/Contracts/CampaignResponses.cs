@@ -10,6 +10,7 @@ public sealed record CampaignSummaryResponse(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? StartedAtUtc,
     int PendingCount,
+    int ProcessingCount,
     int SentCount,
     int FailedCount);
 
@@ -22,6 +23,7 @@ public sealed record CampaignDetailsResponse(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? StartedAtUtc,
     int PendingCount,
+    int ProcessingCount,
     int SentCount,
     int FailedCount);
 
