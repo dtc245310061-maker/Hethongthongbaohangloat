@@ -1,6 +1,7 @@
 using Campaign.Api.Contracts;
 using Campaign.Api.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Notification.Persistence;
 using Notification.Persistence.Domain;
 using CampaignEntity = Notification.Persistence.Domain.Campaign;
@@ -11,12 +12,30 @@ public static class CampaignEndpoints
 {
     public static RouteGroupBuilder MapCampaignEndpoints(this RouteGroupBuilder group)
     {
-        group.MapPost("/", CreateAsync).WithName("CreateCampaign");
-        group.MapGet("/", ListAsync).WithName("ListCampaigns");
-        group.MapGet("/{id:guid}", GetAsync).WithName("GetCampaign");
-        group.MapPost("/{id:guid}/start", StartAsync).WithName("StartCampaign");
-        group.MapPost("/{id:guid}/retry", RetryFailedAsync).WithName("RetryFailedDeliveries");
-        group.MapGet("/{id:guid}/deliveries", ListDeliveriesAsync).WithName("ListCampaignDeliveries");
+        group.MapPost("/", CreateAsync)
+            .WithName("CreateCampaign")
+            .WithSummary("Create a draft campaign and its recipient deliveries.");
+        group.MapGet("/", ListAsync)
+            .WithName("ListCampaigns")
+            .WithSummary("List campaigns with delivery counts.");
+        group.MapGet("/{id:guid}", GetAsync)
+            .WithName("GetCampaign")
+            .WithSummary("Get campaign details and delivery statistics.");
+        group.MapPut("/{id:guid}", UpdateDraftAsync)
+            .WithName("UpdateDraftCampaign")
+            .WithSummary("Replace campaign content and recipients while the campaign is a draft.");
+        group.MapPost("/{id:guid}/start", StartAsync)
+            .WithName("StartCampaign")
+            .WithSummary("Queue pending deliveries for asynchronous processing.");
+        group.MapPost("/{id:guid}/retry", RetryFailedAsync)
+            .WithName("RetryFailedDeliveries")
+            .WithSummary("Queue failed deliveries that have attempts remaining.");
+        group.MapGet("/{id:guid}/deliveries", ListDeliveriesAsync)
+            .WithName("ListCampaignDeliveries")
+            .WithSummary("List recipient delivery results, optionally filtered by status.");
+        group.MapGet("/{id:guid}/deliveries/{deliveryId:guid}/attempts", ListDeliveryAttemptsAsync)
+            .WithName("ListDeliveryAttempts")
+            .WithSummary("List all send attempts and errors for one recipient delivery.");
         return group;
     }
 
@@ -59,6 +78,82 @@ public static class CampaignEndpoints
             RecipientCount = campaign.Deliveries.Count,
             campaign.CreatedAtUtc
         });
+    }
+
+    private static async Task<IResult> UpdateDraftAsync(
+        Guid id,
+        UpdateCampaignRequest? request,
+        NotificationDbContext database,
+        CancellationToken cancellationToken)
+    {
+        if (!CampaignRequestValidator.TryValidate(request, out var validatedRequest, out var error))
+        {
+            return Results.BadRequest(new { error });
+        }
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        await LockCampaignAsync(database, id, cancellationToken);
+        var campaign = await database.Campaigns
+            .Include(item => item.Deliveries)
+            .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+        if (campaign is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (campaign.Status != CampaignStatus.Draft)
+        {
+            return Results.Conflict(new { error = "Only draft campaigns can be edited." });
+        }
+
+        campaign.Name = validatedRequest.Name;
+        campaign.Subject = validatedRequest.Subject;
+        campaign.Body = validatedRequest.Body;
+        var existingDeliveries = campaign.Deliveries;
+        var commonRecipientCount = Math.Min(existingDeliveries.Count, validatedRequest.Recipients.Count);
+        var now = DateTimeOffset.UtcNow;
+        for (var index = 0; index < commonRecipientCount; index++)
+        {
+            existingDeliveries[index].RecipientEmail = validatedRequest.Recipients[index].Email;
+            existingDeliveries[index].RecipientName = validatedRequest.Recipients[index].Name;
+            existingDeliveries[index].UpdatedAtUtc = now;
+        }
+
+        if (existingDeliveries.Count > validatedRequest.Recipients.Count)
+        {
+            database.Deliveries.RemoveRange(existingDeliveries.Skip(validatedRequest.Recipients.Count));
+        }
+        else if (existingDeliveries.Count < validatedRequest.Recipients.Count)
+        {
+            database.Deliveries.AddRange(validatedRequest.Recipients
+                .Skip(existingDeliveries.Count)
+                .Select(recipient => new Delivery
+                {
+                    Id = Guid.NewGuid(),
+                    CampaignId = campaign.Id,
+                    RecipientEmail = recipient.Email,
+                    RecipientName = recipient.Name,
+                    CreatedAtUtc = now,
+                    UpdatedAtUtc = now
+                }));
+        }
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Results.Ok(new CampaignDetailsResponse(
+            campaign.Id,
+            campaign.Name,
+            campaign.Subject,
+            campaign.Body,
+            campaign.Status,
+            campaign.CreatedAtUtc,
+            campaign.StartedAtUtc,
+            validatedRequest.Recipients.Count,
+            0,
+            0,
+            0));
     }
 
     private static async Task<IResult> ListAsync(
@@ -145,6 +240,8 @@ public static class CampaignEndpoints
         NotificationDbContext database,
         CancellationToken cancellationToken)
     {
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        await LockCampaignAsync(database, id, cancellationToken);
         var campaign = await database.Campaigns
             .Include(item => item.Deliveries)
             .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
@@ -165,7 +262,6 @@ public static class CampaignEndpoints
             return Results.Conflict(new { error = "Only draft campaigns can be started." });
         }
 
-        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         var outboxMessages = campaign.Deliveries
             .Where(delivery => delivery.Status == DeliveryStatus.Pending)
             .Select(delivery => new OutboxMessage
@@ -247,6 +343,8 @@ public static class CampaignEndpoints
         NotificationDbContext database,
         CancellationToken cancellationToken)
     {
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        await LockCampaignAsync(database, id, cancellationToken);
         var campaign = await database.Campaigns
             .Include(item => item.Deliveries)
             .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
@@ -257,19 +355,22 @@ public static class CampaignEndpoints
         }
 
         var failedDeliveries = campaign.Deliveries
-            .Where(delivery => delivery.Status == DeliveryStatus.Failed)
+            .Where(delivery =>
+                delivery.Status == DeliveryStatus.Failed
+                && delivery.AttemptCount < Delivery.MaximumAttempts)
             .ToList();
         if (failedDeliveries.Count == 0)
         {
-            return Results.Conflict(new { error = "The campaign has no failed deliveries to retry." });
+            return Results.Conflict(new
+            {
+                error = "The campaign has no failed deliveries eligible for retry; each delivery is limited to 3 total attempts."
+            });
         }
 
-        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         var now = DateTimeOffset.UtcNow;
         foreach (var delivery in failedDeliveries)
         {
             delivery.Status = DeliveryStatus.Pending;
-            delivery.LastError = null;
             delivery.UpdatedAtUtc = now;
         }
 
@@ -292,5 +393,60 @@ public static class CampaignEndpoints
             campaign.Status,
             RetriedJobCount = failedDeliveries.Count
         });
+    }
+
+    private static async Task<IResult> ListDeliveryAttemptsAsync(
+        Guid id,
+        Guid deliveryId,
+        NotificationDbContext database,
+        CancellationToken cancellationToken)
+    {
+        if (!await database.Campaigns.AnyAsync(campaign => campaign.Id == id, cancellationToken))
+        {
+            return Results.NotFound();
+        }
+
+        var deliveryExists = await database.Deliveries.AnyAsync(
+            delivery => delivery.Id == deliveryId && delivery.CampaignId == id,
+            cancellationToken);
+        if (!deliveryExists)
+        {
+            return Results.NotFound();
+        }
+
+        var attempts = await database.DeliveryAttempts
+            .AsNoTracking()
+            .Where(attempt => attempt.DeliveryId == deliveryId)
+            .OrderBy(attempt => attempt.AttemptNumber)
+            .Select(attempt => new DeliveryAttemptResponse(
+                attempt.AttemptNumber,
+                attempt.Status,
+                attempt.Error,
+                attempt.StartedAtUtc,
+                attempt.CompletedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(attempts);
+    }
+
+    private static async Task LockCampaignAsync(
+        NotificationDbContext database,
+        Guid campaignId,
+        CancellationToken cancellationToken)
+    {
+        if (!database.Database.IsRelational())
+        {
+            return;
+        }
+
+        var connection = database.Database.GetDbConnection();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM \"Campaigns\" WHERE \"Id\" = @campaignId FOR UPDATE";
+        command.Transaction = database.Database.CurrentTransaction?.GetDbTransaction();
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "campaignId";
+        parameter.Value = campaignId;
+        command.Parameters.Add(parameter);
+        await command.ExecuteScalarAsync(cancellationToken);
     }
 }

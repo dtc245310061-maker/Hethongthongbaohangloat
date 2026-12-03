@@ -12,6 +12,8 @@ public sealed class NotificationDbContext(DbContextOptions<NotificationDbContext
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
+    public DbSet<DeliveryAttempt> DeliveryAttempts => Set<DeliveryAttempt>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Campaign>(entity =>
@@ -46,6 +48,18 @@ public sealed class NotificationDbContext(DbContextOptions<NotificationDbContext
             entity.HasOne<Delivery>()
                 .WithMany()
                 .HasForeignKey(message => message.DeliveryId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DeliveryAttempt>(entity =>
+        {
+            entity.HasKey(attempt => attempt.Id);
+            entity.Property(attempt => attempt.Status).HasConversion<string>().HasMaxLength(32);
+            entity.Property(attempt => attempt.Error).HasMaxLength(2000);
+            entity.HasIndex(attempt => new { attempt.DeliveryId, attempt.AttemptNumber }).IsUnique();
+            entity.HasOne(attempt => attempt.Delivery)
+                .WithMany(delivery => delivery.Attempts)
+                .HasForeignKey(attempt => attempt.DeliveryId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

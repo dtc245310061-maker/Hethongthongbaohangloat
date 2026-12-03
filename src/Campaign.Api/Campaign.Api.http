@@ -1,11 +1,28 @@
 @Campaign.Api_HostAddress = http://localhost:5030
+@CampaignId = 00000000-0000-0000-0000-000000000000
+@DeliveryId = 00000000-0000-0000-0000-000000000000
 
 GET {{Campaign.Api_HostAddress}}/health
 Accept: application/json
 
 ###
 
+GET {{Campaign.Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{Campaign.Api_HostAddress}}/swagger/index.html
+Accept: text/html
+
+###
+
 GET {{Campaign.Api_HostAddress}}/campaigns
+Accept: application/json
+
+###
+
+GET {{Campaign.Api_HostAddress}}/campaigns/{{CampaignId}}
 Accept: application/json
 
 ###
@@ -21,3 +38,35 @@ Content-Type: application/json
     { "email": "recipient@example.com", "name": "Recipient" }
   ]
 }
+
+###
+
+PUT {{Campaign.Api_HostAddress}}/campaigns/{{CampaignId}}
+Content-Type: application/json
+
+{
+  "name": "Updated draft campaign",
+  "subject": "Updated subject",
+  "body": "Updated notification content.",
+  "recipients": [
+    { "email": "recipient@example.com", "name": "Recipient" }
+  ]
+}
+
+###
+
+POST {{Campaign.Api_HostAddress}}/campaigns/{{CampaignId}}/start
+
+###
+
+POST {{Campaign.Api_HostAddress}}/campaigns/{{CampaignId}}/retry
+
+###
+
+GET {{Campaign.Api_HostAddress}}/campaigns/{{CampaignId}}/deliveries?status=Failed&skip=0&take=50
+Accept: application/json
+
+###
+
+GET {{Campaign.Api_HostAddress}}/campaigns/{{CampaignId}}/deliveries/{{DeliveryId}}/attempts
+Accept: application/json

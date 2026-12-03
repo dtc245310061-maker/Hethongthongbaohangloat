@@ -1,10 +1,21 @@
 param(
     [string]$BaseUrl = "http://localhost:8080",
-    [int]$TimeoutSeconds = 60
+    [int]$TimeoutSeconds = 60,
+    [int]$MinimumWorkers = 0
 )
 
 $ErrorActionPreference = "Stop"
 $BaseUrl = $BaseUrl.TrimEnd("/")
+
+if ($MinimumWorkers -gt 0) {
+    $workerIds = @(docker compose ps --status running --quiet notification-worker)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not query running notification-worker containers."
+    }
+    if ($workerIds.Count -lt $MinimumWorkers) {
+        throw "Expected at least $MinimumWorkers running notification workers; found $($workerIds.Count)."
+    }
+}
 
 function Wait-ForCampaign {
     param(
@@ -58,6 +69,15 @@ $firstAttempt = Wait-ForCampaign -CampaignId $campaign.id -Timeout $TimeoutSecon
     param($item)
     $item.pendingCount -eq 0 -and $item.sentCount -eq 12 -and $item.failedCount -eq 1
 }
+$deliveriesBeforeRetry = Invoke-RestMethod -Uri "$BaseUrl/campaigns/$($campaign.id)/deliveries?take=200"
+$failedDelivery = $deliveriesBeforeRetry | Where-Object { $_.recipientEmail -eq "retry@example.invalid" }
+if ($null -eq $failedDelivery) {
+    throw "Could not find the failed delivery before retry."
+}
+$attemptsBeforeRetry = @(Invoke-RestMethod -Uri "$BaseUrl/campaigns/$($campaign.id)/deliveries/$($failedDelivery.id)/attempts" | ForEach-Object { $_ })
+if ($attemptsBeforeRetry.Count -ne 1 -or $attemptsBeforeRetry[0].status -ne "Failed") {
+    throw "Expected one failed attempt before retry."
+}
 
 Invoke-RestMethod -Method Post -Uri "$BaseUrl/campaigns/$($campaign.id)/retry" | Out-Null
 $retried = Wait-ForCampaign -CampaignId $campaign.id -Timeout $TimeoutSeconds -Condition {
@@ -67,6 +87,7 @@ $retried = Wait-ForCampaign -CampaignId $campaign.id -Timeout $TimeoutSeconds -C
 
 $details = Invoke-RestMethod -Uri "$BaseUrl/campaigns/$($campaign.id)"
 $list = Invoke-RestMethod -Uri "$BaseUrl/campaigns?take=200"
+$attemptsAfterRetry = @(Invoke-RestMethod -Uri "$BaseUrl/campaigns/$($campaign.id)/deliveries/$($failedDelivery.id)/attempts" | ForEach-Object { $_ })
 $deliveryJson = & curl.exe --fail --silent --show-error "$BaseUrl/campaigns/$($campaign.id)/deliveries?take=200"
 if ($LASTEXITCODE -ne 0) {
     throw "Could not retrieve campaign deliveries."
@@ -77,9 +98,12 @@ if (
     $details.status -ne "Completed" -or
     $list.total -lt 1 -or
     $deliveries.Count -ne 13 -or
-    $nonSentCount -ne 0
+    $nonSentCount -ne 0 -or
+    $attemptsAfterRetry.Count -ne 2 -or
+    $attemptsAfterRetry[0].status -ne "Failed" -or
+    $attemptsAfterRetry[1].status -ne "Sent"
 ) {
-    throw "Campaign list/detail/delivery endpoints returned unexpected results."
+    throw "Campaign list/detail/delivery/attempt history endpoints returned unexpected results."
 }
 
 Write-Output "PASS: campaign $($campaign.id) processed by the API and Worker fleet."

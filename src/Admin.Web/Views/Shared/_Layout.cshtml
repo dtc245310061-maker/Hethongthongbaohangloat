@@ -1,0 +1,62 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - Thông báo hàng loạt</title>
+    <script type="importmap"></script>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/Admin.Web.styles.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="admin-shell">
+        <aside class="sidebar">
+            <a class="brand" asp-controller="Home" asp-action="Index">
+                <span class="brand-mark">TB</span>
+                <span><strong>Thông báo</strong><small>QUẢN TRỊ HỆ THỐNG</small></span>
+            </a>
+            <nav class="side-nav" aria-label="Điều hướng chính">
+                <a asp-controller="Home" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Home" ? "active" : "")">
+                    <span class="nav-indicator"></span>Tổng quan
+                </a>
+                <a asp-controller="Campaigns" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Campaigns" ? "active" : "")">
+                    <span class="nav-indicator"></span>Chiến dịch
+                </a>
+                <a asp-controller="Campaigns" asp-action="Create" class="nav-subitem">＋ Tạo chiến dịch</a>
+            </nav>
+            <div class="sidebar-footer">
+                <span>Quản trị gửi thông báo</span>
+            </div>
+        </aside>
+        <main class="main-content">
+            <header class="topbar">
+                <span>HỆ THỐNG GỬI THÔNG BÁO HÀNG LOẠT</span>
+                <span class="topbar-status">Khu vực quản trị</span>
+            </header>
+            <div class="content-wrap">
+                @if (TempData["Success"] is string successMessage)
+                {
+                    <div class="alert alert-success alert-dismissible fade show" role="alert">
+                        @successMessage
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+                    </div>
+                }
+                @if (TempData["Error"] is string errorMessage)
+                {
+                    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                        @errorMessage
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+                    </div>
+                }
+                @RenderBody()
+            </div>
+            <footer class="app-footer">Campaign API · PostgreSQL · RabbitMQ</footer>
+        </main>
+    </div>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

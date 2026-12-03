@@ -43,3 +43,11 @@ public sealed record DeliveryResponse(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
     DateTimeOffset? SentAtUtc);
+
+/// <summary>Represents one send attempt for a delivery.</summary>
+public sealed record DeliveryAttemptResponse(
+    int AttemptNumber,
+    DeliveryAttemptStatus Status,
+    string? Error,
+    DateTimeOffset StartedAtUtc,
+    DateTimeOffset? CompletedAtUtc);

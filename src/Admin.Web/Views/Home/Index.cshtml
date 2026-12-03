@@ -1,0 +1,107 @@
+@model DashboardViewModel
+@{
+    ViewData["Title"] = "Tổng quan";
+}
+
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">TRUNG TÂM ĐIỀU HÀNH</p>
+        <h1>Tổng quan</h1>
+        <p class="text-muted">Theo dõi chiến dịch và trạng thái gửi thông báo.</p>
+    </div>
+    <a class="btn btn-primary" asp-controller="Campaigns" asp-action="Create">Tạo chiến dịch</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="alert alert-warning" role="alert">
+        <strong>Chưa tải được dữ liệu.</strong> @Model.ErrorMessage
+    </div>
+}
+else
+{
+    <section class="summary-grid" aria-label="Thống kê hệ thống">
+        <article class="summary-card">
+            <span class="summary-label">Tổng chiến dịch</span>
+            <strong>@Model.TotalCampaigns</strong>
+            <span class="summary-footnote">Tất cả trạng thái</span>
+        </article>
+        <article class="summary-card status-pending">
+            <span class="summary-label">Đang chờ</span>
+            <strong>@Model.PendingCount</strong>
+            <span class="summary-footnote">Pending</span>
+        </article>
+        <article class="summary-card status-processing">
+            <span class="summary-label">Đang xử lý</span>
+            <strong>@Model.ProcessingCount</strong>
+            <span class="summary-footnote">Processing</span>
+        </article>
+        <article class="summary-card status-sent">
+            <span class="summary-label">Đã gửi</span>
+            <strong>@Model.SentCount</strong>
+            <span class="summary-footnote">Sent</span>
+        </article>
+        <article class="summary-card status-failed">
+            <span class="summary-label">Thất bại</span>
+            <strong>@Model.FailedCount</strong>
+            <span class="summary-footnote">Failed</span>
+        </article>
+    </section>
+
+    <section class="panel">
+        <div class="section-heading">
+            <div>
+                <h2>Chiến dịch gần đây</h2>
+                <p class="text-muted">Các chiến dịch mới nhất từ Campaign API.</p>
+            </div>
+            <a class="btn btn-outline-secondary" asp-controller="Campaigns" asp-action="Index">Tất cả chiến dịch</a>
+        </div>
+        @if (Model.RecentCampaigns.Count == 0)
+        {
+            <div class="empty-state">Chưa có chiến dịch. Tạo chiến dịch đầu tiên để bắt đầu.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle admin-table">
+                    <thead>
+                        <tr>
+                            <th>Chiến dịch</th>
+                            <th>Trạng thái</th>
+                            <th>Người nhận</th>
+                            <th>Ngày tạo</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var campaign in Model.RecentCampaigns)
+                    {
+                        <tr>
+                            <td>
+                                <strong>@campaign.Name</strong>
+                                <span class="table-subtitle">@campaign.Subject</span>
+                            </td>
+                            <td><span class="status-badge status-@campaign.Status.ToLowerInvariant()">@CampaignStatusLabel(campaign.Status)</span></td>
+                            <td>@(campaign.PendingCount + campaign.ProcessingCount + campaign.SentCount + campaign.FailedCount)</td>
+                            <td>@campaign.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-primary" asp-controller="Campaigns" asp-action="Details" asp-route-id="@campaign.Id">Xem chi tiết</a>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@functions {
+    private static string CampaignStatusLabel(string status) => status switch
+    {
+        "Draft" => "Nháp",
+        "Running" => "Đang chạy",
+        "Completed" => "Hoàn tất",
+        _ => status
+    };
+}

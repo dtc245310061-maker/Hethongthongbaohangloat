@@ -1,0 +1,161 @@
+@model CampaignDetailsViewModel
+@{
+    ViewData["Title"] = "Chi tiết chiến dịch";
+    var campaign = Model.Campaign;
+}
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="alert alert-warning" role="alert">Không tải đủ dữ liệu từ Campaign API: @Model.ErrorMessage</div>
+}
+
+@if (campaign is null)
+{
+    <div class="panel empty-state">
+        <h1>Không thể hiển thị chiến dịch</h1>
+        <p>Kiểm tra kết nối Campaign API hoặc thử lại sau.</p>
+        <a class="btn btn-outline-primary" asp-action="Index">Quay lại danh sách</a>
+    </div>
+}
+else
+{
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">CHI TIẾT CHIẾN DỊCH</p>
+            <h1>@campaign.Name</h1>
+            <p class="text-muted">@campaign.Subject</p>
+        </div>
+        <div class="heading-actions">
+            @if (string.Equals(campaign.Status, "Draft", StringComparison.OrdinalIgnoreCase))
+            {
+                <a class="btn btn-outline-primary" asp-action="Edit" asp-route-id="@campaign.Id">Chỉnh sửa</a>
+                @if (campaign.PendingCount > 0)
+                {
+                    <form asp-action="Start" asp-route-id="@campaign.Id" method="post">
+                        <button class="btn btn-primary" type="submit">Bắt đầu gửi</button>
+                    </form>
+                }
+            }
+            @if (Model.CanRetryFailedDeliveries)
+            {
+                <form asp-action="Retry" asp-route-id="@campaign.Id" method="post"
+                      onsubmit="return confirm('Gửi lại các thông báo thất bại còn lượt thử?');">
+                    <button class="btn btn-warning" type="submit">Thử gửi lại (@campaign.FailedCount)</button>
+                </form>
+            }
+        </div>
+    </div>
+
+    <section class="panel campaign-overview">
+        <div class="overview-title">
+            <div>
+                <span class="text-muted">Trạng thái</span>
+                <span class="status-badge status-@campaign.Status.ToLowerInvariant()">@CampaignStatusLabel(campaign.Status)</span>
+            </div>
+            <div>
+                <span class="text-muted">Ngày tạo</span>
+                <strong>@campaign.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong>
+            </div>
+            @if (campaign.StartedAtUtc.HasValue)
+            {
+                <div>
+                    <span class="text-muted">Bắt đầu</span>
+                    <strong>@campaign.StartedAtUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong>
+                </div>
+            }
+        </div>
+        <p class="message-preview">@campaign.Body</p>
+        <div class="delivery-summary">
+            <span>Tổng người nhận <strong>@(campaign.PendingCount + campaign.ProcessingCount + campaign.SentCount + campaign.FailedCount)</strong></span>
+            <span class="summary-pending">Pending <strong>@campaign.PendingCount</strong></span>
+            <span class="summary-processing">Processing <strong>@campaign.ProcessingCount</strong></span>
+            <span class="summary-sent">Sent <strong>@campaign.SentCount</strong></span>
+            <span class="summary-failed">Failed <strong>@campaign.FailedCount</strong></span>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="section-heading">
+            <div>
+                <h2>Người nhận và kết quả</h2>
+                <p class="text-muted">Lỗi gần nhất, số lần thử và trạng thái từng delivery.</p>
+            </div>
+            <form method="get" asp-action="Details" asp-route-id="@campaign.Id" class="filter-form">
+                <label for="status-filter">Lọc trạng thái</label>
+                <select id="status-filter" name="status" class="form-select form-select-sm">
+                    <option value="">Tất cả</option>
+                    <option value="Pending" selected="@(Model.StatusFilter == "Pending")">Pending</option>
+                    <option value="Processing" selected="@(Model.StatusFilter == "Processing")">Processing</option>
+                    <option value="Sent" selected="@(Model.StatusFilter == "Sent")">Sent</option>
+                    <option value="Failed" selected="@(Model.StatusFilter == "Failed")">Failed</option>
+                </select>
+                <button class="btn btn-sm btn-outline-primary" type="submit">Lọc</button>
+            </form>
+        </div>
+        @if (Model.Deliveries.Count == 0 && string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <div class="empty-state">Không có người nhận phù hợp với bộ lọc.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle admin-table">
+                    <thead>
+                        <tr>
+                            <th>Người nhận</th>
+                            <th>Trạng thái</th>
+                            <th>Số lần thử</th>
+                            <th>Lỗi gần nhất</th>
+                            <th>Cập nhật</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var delivery in Model.Deliveries)
+                    {
+                        <tr>
+                            <td>
+                                <strong>@(delivery.RecipientName ?? "—")</strong>
+                                <span class="table-subtitle">@delivery.RecipientEmail</span>
+                            </td>
+                            <td><span class="status-badge status-@delivery.Status.ToLowerInvariant()">@delivery.Status</span></td>
+                            <td>@delivery.AttemptCount / @CampaignDeliveryPolicy.MaximumAttempts</td>
+                            <td class="error-cell">@(delivery.LastError ?? "—")</td>
+                            <td>@delivery.UpdatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-secondary"
+                                   asp-action="Attempts"
+                                   asp-route-id="@campaign.Id"
+                                   asp-route-deliveryId="@delivery.Id"
+                                   asp-route-recipientEmail="@delivery.RecipientEmail"
+                                   asp-route-recipientName="@delivery.RecipientName">Lịch sử</a>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <nav class="pagination-row" aria-label="Phân trang người nhận">
+            @if (Model.Skip > 0)
+            {
+                <a class="btn btn-sm btn-outline-secondary" asp-action="Details" asp-route-id="@campaign.Id" asp-route-status="@Model.StatusFilter" asp-route-skip="@Math.Max(0, Model.Skip - Model.Take)" asp-route-take="@Model.Take">Trang trước</a>
+            }
+            <span>@(Model.Skip + 1)-@(Model.Skip + Model.Deliveries.Count)</span>
+            @if (Model.HasNextPage)
+            {
+                <a class="btn btn-sm btn-outline-secondary" asp-action="Details" asp-route-id="@campaign.Id" asp-route-status="@Model.StatusFilter" asp-route-skip="@(Model.Skip + Model.Take)" asp-route-take="@Model.Take">Trang sau</a>
+            }
+        </nav>
+    </section>
+}
+
+@functions {
+    private static string CampaignStatusLabel(string status) => status switch
+    {
+        "Draft" => "Nháp",
+        "Running" => "Đang chạy",
+        "Completed" => "Hoàn tất",
+        _ => status
+    };
+}

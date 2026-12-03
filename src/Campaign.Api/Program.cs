@@ -9,6 +9,8 @@ using Npgsql;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
@@ -30,6 +32,9 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.UseSwagger();
+    app.UseSwaggerUI();
+    app.UseStaticFiles();
 }
 
 app.MapGet("/health", async (NotificationDbContext database, CancellationToken cancellationToken) =>
@@ -56,7 +61,7 @@ static async Task InitializeDatabaseAsync(WebApplication app)
         var database = scope.ServiceProvider.GetRequiredService<NotificationDbContext>();
         try
         {
-            await database.Database.EnsureCreatedAsync();
+            await DatabaseMigrationInitializer.InitializeAsync(database, CancellationToken.None);
             logger.LogInformation("Database schema is ready.");
             return;
         }

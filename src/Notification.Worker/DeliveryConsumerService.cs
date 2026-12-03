@@ -141,7 +141,8 @@ public sealed class DeliveryConsumerService(
                 delivery.Id == job.DeliveryId
                 && delivery.CampaignId == job.CampaignId
                 && (delivery.Status == DeliveryStatus.Pending
-                    || (delivery.Status == DeliveryStatus.Processing && delivery.UpdatedAtUtc < leaseExpiredBefore)))
+                    || (delivery.Status == DeliveryStatus.Processing && delivery.UpdatedAtUtc < leaseExpiredBefore))
+                && delivery.AttemptCount < Delivery.MaximumAttempts)
             .ExecuteUpdateAsync(update => update
                 .SetProperty(delivery => delivery.Status, DeliveryStatus.Processing)
                 .SetProperty(delivery => delivery.AttemptCount, delivery => delivery.AttemptCount + 1)
@@ -152,7 +153,7 @@ public sealed class DeliveryConsumerService(
             var current = await database.Deliveries
                 .AsNoTracking()
                 .Where(delivery => delivery.Id == job.DeliveryId && delivery.CampaignId == job.CampaignId)
-                .Select(delivery => new { delivery.Status, delivery.UpdatedAtUtc })
+                .Select(delivery => new { delivery.Status, delivery.UpdatedAtUtc, delivery.AttemptCount })
                 .SingleOrDefaultAsync(cancellationToken);
 
             if (current is null)
@@ -167,6 +168,40 @@ public sealed class DeliveryConsumerService(
                 return DeliveryProcessingResult.Acknowledged;
             }
 
+            var expiredProcessingLease = current.Status == DeliveryStatus.Processing
+                && current.UpdatedAtUtc < leaseExpiredBefore;
+            if (current.AttemptCount >= Delivery.MaximumAttempts
+                && (current.Status == DeliveryStatus.Pending || expiredProcessingLease))
+            {
+                var failedAtUtc = DateTimeOffset.UtcNow;
+                var exhaustedCount = await database.Deliveries
+                    .Where(delivery =>
+                        delivery.Id == job.DeliveryId
+                        && delivery.CampaignId == job.CampaignId
+                        && delivery.AttemptCount >= Delivery.MaximumAttempts
+                        && (delivery.Status == DeliveryStatus.Pending
+                            || (delivery.Status == DeliveryStatus.Processing
+                                && delivery.UpdatedAtUtc < leaseExpiredBefore)))
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(delivery => delivery.Status, DeliveryStatus.Failed)
+                        .SetProperty(delivery => delivery.LastError, "Maximum number of delivery attempts reached.")
+                        .SetProperty(delivery => delivery.UpdatedAtUtc, failedAtUtc), cancellationToken);
+
+                if (exhaustedCount > 0)
+                {
+                    await database.DeliveryAttempts
+                        .Where(attempt =>
+                            attempt.DeliveryId == job.DeliveryId
+                            && attempt.Status == DeliveryAttemptStatus.Processing)
+                        .ExecuteUpdateAsync(update => update
+                            .SetProperty(attempt => attempt.Status, DeliveryAttemptStatus.Failed)
+                            .SetProperty(attempt => attempt.Error, "Maximum number of delivery attempts reached.")
+                            .SetProperty(attempt => attempt.CompletedAtUtc, failedAtUtc), cancellationToken);
+                    await CompleteCampaignIfFinishedAsync(database, job.CampaignId, cancellationToken);
+                    return DeliveryProcessingResult.Acknowledged;
+                }
+            }
+
             logger.LogInformation("Delivery {DeliveryId} is already being processed; retrying the duplicate job later.", job.DeliveryId);
             return DeliveryProcessingResult.Retry;
         }
@@ -174,6 +209,16 @@ public sealed class DeliveryConsumerService(
         var delivery = await database.Deliveries
             .Include(item => item.Campaign)
             .SingleAsync(item => item.Id == job.DeliveryId, cancellationToken);
+        var attempt = new DeliveryAttempt
+        {
+            Id = Guid.NewGuid(),
+            DeliveryId = delivery.Id,
+            AttemptNumber = delivery.AttemptCount,
+            Status = DeliveryAttemptStatus.Processing,
+            StartedAtUtc = DateTimeOffset.UtcNow
+        };
+        database.DeliveryAttempts.Add(attempt);
+        await database.SaveChangesAsync(cancellationToken);
 
         try
         {
@@ -181,11 +226,14 @@ public sealed class DeliveryConsumerService(
             delivery.Status = DeliveryStatus.Sent;
             delivery.LastError = null;
             delivery.SentAtUtc = DateTimeOffset.UtcNow;
+            attempt.Status = DeliveryAttemptStatus.Sent;
         }
         catch (NotificationDeliveryException exception)
         {
             delivery.Status = DeliveryStatus.Failed;
-            delivery.LastError = exception.Message;
+            delivery.LastError = TruncateError(exception.Message);
+            attempt.Status = DeliveryAttemptStatus.Failed;
+            attempt.Error = delivery.LastError;
             logger.LogWarning(
                 exception,
                 "Notification delivery failed for {DeliveryId}; it can be retried from the API.",
@@ -193,10 +241,14 @@ public sealed class DeliveryConsumerService(
         }
 
         delivery.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        attempt.CompletedAtUtc = delivery.UpdatedAtUtc;
         await database.SaveChangesAsync(cancellationToken);
         await CompleteCampaignIfFinishedAsync(database, delivery.CampaignId, cancellationToken);
         return DeliveryProcessingResult.Acknowledged;
     }
+
+    private static string TruncateError(string error) =>
+        error.Length <= 2000 ? error : error[..2000];
 
     private static async Task CompleteCampaignIfFinishedAsync(
         NotificationDbContext database,

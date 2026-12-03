@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Admin.Web\Admin.Web.csproj" Aliases="AdminWeb" />
     <ProjectReference Include="..\..\src\Campaign.Api\Campaign.Api.csproj" />
   </ItemGroup>
 

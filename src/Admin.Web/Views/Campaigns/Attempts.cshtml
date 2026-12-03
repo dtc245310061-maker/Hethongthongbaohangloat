@@ -1,0 +1,64 @@
+@model DeliveryAttemptsViewModel
+@{
+    ViewData["Title"] = "Lịch sử gửi";
+}
+
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">LỊCH SỬ DELIVERY</p>
+        <h1>Lịch sử gửi</h1>
+        <p class="text-muted">
+            @if (!string.IsNullOrWhiteSpace(Model.RecipientName))
+            {
+                <span>@Model.RecipientName · </span>
+            }
+            @(Model.RecipientEmail ?? "Người nhận") · Mã delivery @Model.DeliveryId
+        </p>
+    </div>
+    <a class="btn btn-outline-secondary" asp-action="Details" asp-route-id="@Model.CampaignId">Quay lại chiến dịch</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="alert alert-warning" role="alert">Không tải được lịch sử gửi: @Model.ErrorMessage</div>
+}
+else if (Model.Attempts.Count == 0)
+{
+    <section class="panel empty-state">Delivery này chưa có lần thử gửi nào được ghi nhận.</section>
+}
+else
+{
+    <section class="panel">
+        <div class="section-heading">
+            <div>
+                <h2>Các lần thử gửi</h2>
+                <p class="text-muted">Lịch sử do Campaign API ghi nhận từ Worker.</p>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table align-middle admin-table">
+                <thead>
+                    <tr>
+                        <th>Lần thử</th>
+                        <th>Trạng thái</th>
+                        <th>Bắt đầu</th>
+                        <th>Kết thúc</th>
+                        <th>Lỗi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var attempt in Model.Attempts)
+                {
+                    <tr>
+                        <td><strong>#@attempt.AttemptNumber</strong></td>
+                        <td><span class="status-badge status-@attempt.Status.ToLowerInvariant()">@attempt.Status</span></td>
+                        <td>@attempt.StartedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                        <td>@(attempt.CompletedAtUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss") ?? "Đang xử lý")</td>
+                        <td class="error-cell">@(attempt.Error ?? "—")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}

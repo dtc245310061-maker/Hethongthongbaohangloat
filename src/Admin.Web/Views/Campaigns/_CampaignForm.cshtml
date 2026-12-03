@@ -1,0 +1,23 @@
+@model CampaignFormViewModel
+
+<div class="mb-3">
+    <label asp-for="Name" class="form-label"></label>
+    <input asp-for="Name" class="form-control" autocomplete="off" />
+    <span asp-validation-for="Name" class="field-validation"></span>
+</div>
+<div class="mb-3">
+    <label asp-for="Subject" class="form-label"></label>
+    <input asp-for="Subject" class="form-control" autocomplete="off" />
+    <span asp-validation-for="Subject" class="field-validation"></span>
+</div>
+<div class="mb-3">
+    <label asp-for="Body" class="form-label"></label>
+    <textarea asp-for="Body" class="form-control" rows="6"></textarea>
+    <span asp-validation-for="Body" class="field-validation"></span>
+</div>
+<div class="mb-3">
+    <label asp-for="RecipientsText" class="form-label"></label>
+    <textarea asp-for="RecipientsText" class="form-control recipient-input" rows="8" placeholder="an@example.com | An&#10;binh@example.com | Bình"></textarea>
+    <div class="form-text">Mỗi dòng một người nhận. Dùng <code>email | tên</code>; phần tên là tùy chọn. Tối đa 10.000 người nhận.</div>
+    <span asp-validation-for="RecipientsText" class="field-validation"></span>
+</div>

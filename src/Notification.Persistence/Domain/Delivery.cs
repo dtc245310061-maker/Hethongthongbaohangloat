@@ -2,6 +2,8 @@ namespace Notification.Persistence.Domain;
 
 public sealed class Delivery
 {
+    public const int MaximumAttempts = 3;
+
     public Guid Id { get; set; }
 
     public Guid CampaignId { get; set; }
@@ -23,4 +25,6 @@ public sealed class Delivery
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
     public DateTimeOffset? SentAtUtc { get; set; }
+
+    public List<DeliveryAttempt> Attempts { get; set; } = [];
 }

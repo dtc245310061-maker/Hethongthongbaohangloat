@@ -1,0 +1,27 @@
+@model CampaignFormViewModel
+@{
+    ViewData["Title"] = "Tạo chiến dịch";
+}
+
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">CHIẾN DỊCH MỚI</p>
+        <h1>Tạo chiến dịch</h1>
+        <p class="text-muted">Chiến dịch sẽ được tạo ở trạng thái Nháp để bạn kiểm tra trước khi bắt đầu.</p>
+    </div>
+</div>
+
+<section class="panel form-panel">
+    <form asp-action="Create" method="post">
+        <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+        <partial name="_CampaignForm" model="Model" />
+        <div class="form-actions">
+            <a class="btn btn-outline-secondary" asp-action="Index">Hủy</a>
+            <button type="submit" class="btn btn-primary">Tạo chiến dịch</button>
+        </div>
+    </form>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

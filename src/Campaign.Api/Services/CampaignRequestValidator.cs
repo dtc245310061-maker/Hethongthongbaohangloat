@@ -9,6 +9,17 @@ public static class CampaignRequestValidator
     private const int MaximumRecipients = 10_000;
 
     public static bool TryValidate(
+        UpdateCampaignRequest? request,
+        [NotNullWhen(true)] out ValidatedCampaignRequest? validatedRequest,
+        out string? error) =>
+        TryValidate(
+            request is null
+                ? null
+                : new CreateCampaignRequest(request.Name, request.Subject, request.Body, request.Recipients),
+            out validatedRequest,
+            out error);
+
+    public static bool TryValidate(
         CreateCampaignRequest? request,
         [NotNullWhen(true)] out ValidatedCampaignRequest? validatedRequest,
         out string? error)

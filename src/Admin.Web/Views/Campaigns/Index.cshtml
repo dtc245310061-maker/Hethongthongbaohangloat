@@ -1,0 +1,91 @@
+@model CampaignListViewModel
+@{
+    ViewData["Title"] = "Chiến dịch";
+}
+
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">QUẢN LÝ</p>
+        <h1>Chiến dịch</h1>
+        <p class="text-muted">Tạo, theo dõi và quản lý các chiến dịch thông báo.</p>
+    </div>
+    <a class="btn btn-primary" asp-action="Create">Tạo chiến dịch</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="alert alert-warning" role="alert">Không tải được danh sách chiến dịch: @Model.ErrorMessage</div>
+}
+
+<section class="panel">
+    <div class="section-heading">
+        <div>
+            <h2>Danh sách chiến dịch</h2>
+            <p class="text-muted">Tổng cộng @Model.Total chiến dịch</p>
+        </div>
+    </div>
+    @if (Model.Campaigns.Count == 0 && string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="empty-state">Chưa có chiến dịch nào.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle admin-table">
+                <thead>
+                    <tr>
+                        <th>Chiến dịch</th>
+                        <th>Trạng thái</th>
+                        <th>Pending</th>
+                        <th>Processing</th>
+                        <th>Sent</th>
+                        <th>Failed</th>
+                        <th>Ngày tạo</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var campaign in Model.Campaigns)
+                {
+                    <tr>
+                        <td>
+                            <strong>@campaign.Name</strong>
+                            <span class="table-subtitle">@campaign.Subject</span>
+                        </td>
+                        <td><span class="status-badge status-@campaign.Status.ToLowerInvariant()">@CampaignStatusLabel(campaign.Status)</span></td>
+                        <td>@campaign.PendingCount</td>
+                        <td>@campaign.ProcessingCount</td>
+                        <td>@campaign.SentCount</td>
+                        <td>@campaign.FailedCount</td>
+                        <td>@campaign.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td class="text-end">
+                            <a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@campaign.Id">Chi tiết</a>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <nav class="pagination-row" aria-label="Phân trang chiến dịch">
+        @if (Model.Skip > 0)
+        {
+            <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-skip="@Math.Max(0, Model.Skip - Model.Take)" asp-route-take="@Model.Take">Trang trước</a>
+        }
+        <span>@(Model.Total == 0 ? 0 : Model.Skip + 1)-@Math.Min(Model.Skip + Model.Campaigns.Count, Model.Total) / @Model.Total</span>
+        @if (Model.Skip + Model.Campaigns.Count < Model.Total)
+        {
+            <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-skip="@(Model.Skip + Model.Take)" asp-route-take="@Model.Take">Trang sau</a>
+        }
+    </nav>
+</section>
+
+@functions {
+    private static string CampaignStatusLabel(string status) => status switch
+    {
+        "Draft" => "Nháp",
+        "Running" => "Đang chạy",
+        "Completed" => "Hoàn tất",
+        _ => status
+    };
+}

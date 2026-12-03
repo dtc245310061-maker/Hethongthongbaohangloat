@@ -36,6 +36,7 @@ services:
       dockerfile: src/Campaign.Api/Dockerfile
     environment:
       ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-notifications};Username=${POSTGRES_USER:-notifications};Password=${POSTGRES_PASSWORD:-notifications}
       RabbitMq__HostName: rabbitmq
       RabbitMq__Port: 5672
@@ -55,6 +56,20 @@ services:
       timeout: 3s
       retries: 20
       start_period: 10s
+    restart: unless-stopped
+
+  admin-web:
+    build:
+      context: .
+      dockerfile: src/Admin.Web/Dockerfile
+    environment:
+      ASPNETCORE_HTTP_PORTS: 8080
+      CampaignApi__BaseUrl: http://campaign-api:8080
+    ports:
+      - "${ADMIN_WEB_PORT:-8081}:8080"
+    depends_on:
+      campaign-api:
+        condition: service_healthy
     restart: unless-stopped
 
   notification-worker:

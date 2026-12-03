@@ -1,86 +1,76 @@
 # Hệ thống gửi thông báo hàng loạt
 
-Hệ thống tạo chiến dịch thông báo, tạo một delivery job cho mỗi người nhận và xử lý bất đồng bộ qua RabbitMQ. API tiếp nhận yêu cầu; Notification Worker xử lý job và cập nhật kết quả vào PostgreSQL.
+Hệ thống quản lý chiến dịch, tạo delivery cho từng người nhận và xử lý gửi bất đồng bộ qua RabbitMQ. Kết quả được lưu trong PostgreSQL.
 
-## Kiến trúc
+## Thành phần
+
+| Project | Vai trò |
+|---|---|
+| `Admin.Web` | Website quản trị ASP.NET Core MVC, gọi API bằng `IHttpClientFactory` |
+| `Admin.Client` | Console client gọi Campaign API |
+| `Campaign.Api` | Quản lý chiến dịch, delivery và outbox |
+| `Notification.Worker` | Xử lý delivery; có thể chạy nhiều worker |
+| `Notification.Contracts` | Message contract dùng chung |
+| `Notification.Persistence` | Entity, PostgreSQL và EF Core migrations |
 
 ```text
-Admin Client --> Campaign API --> PostgreSQL
-                      |               ^
-                      v               |
-                  Outbox table        |
-                      |               |
-                      v               |
-                   RabbitMQ --> Notification Workers
+Admin.Web / Admin.Client -> Campaign API -> PostgreSQL
+                                  |
+                            Outbox -> RabbitMQ -> Workers
 ```
 
-- `Campaign.Api`: Minimal API quản lý chiến dịch và kết quả.
-- `Notification.Worker`: consumer có thể chạy thành nhiều container.
-- `Notification.Persistence`: entity và EF Core DbContext dùng PostgreSQL.
-- `Notification.Contracts`: message contract dùng chung.
-- `Admin.Client`: console client gọi Campaign API.
-- PostgreSQL lưu `Campaigns`, `Deliveries` (job gửi) và `OutboxMessages`.
-- Transactional outbox giúp không mất job nếu API tạm thời không kết nối được RabbitMQ. Publisher dùng durable queue và publisher confirms.
-- Worker dùng manual acknowledgement, idempotent claim trong PostgreSQL và lease cho job đang xử lý. Lỗi gửi được ghi thành `Failed`; gọi API retry để đưa job trở lại outbox.
+Campaign chỉ sửa được khi ở trạng thái `Draft`. Mỗi delivery có tối đa 3 lần gửi; lịch sử được lưu trong `DeliveryAttempts`. Worker xử lý bất đồng bộ và chống xử lý trùng dựa trên trạng thái trong database.
 
-Trạng thái:
+API tự áp dụng EF Core migrations khi khởi động. Với database cũ, API kiểm tra schema trước khi ghi baseline migration; schema không đầy đủ sẽ làm ứng dụng dừng mà không xóa dữ liệu.
 
-- Campaign: `Draft` -> `Running` -> `Completed`.
-- Delivery: `Pending` -> `Processing` -> `Sent` hoặc `Failed`.
+## Chạy bằng Docker Compose
 
-## Yêu cầu
-
-- .NET SDK 10.
-- Docker Desktop hoặc Docker Engine có Docker Compose.
-- Git.
-
-RabbitMQ và PostgreSQL chạy bằng container, không cần cài riêng. `NuGet.Config` dùng nuget.org, không phụ thuộc feed riêng trên máy.
-
-## Chạy toàn bộ hệ thống
-
-Mở PowerShell tại thư mục repository:
+Yêu cầu: .NET SDK 10 và Docker Compose.
 
 ```powershell
 docker compose up --build --scale notification-worker=3 -d
 docker compose ps
 ```
 
-Khi `campaign-api` healthy, API sẵn sàng tại `http://localhost:8080`. RabbitMQ Management UI tại `http://localhost:15672`.
+### Địa chỉ truy cập
 
-Mặc định cho demo:
+- [Website quản trị](http://localhost:8081)
+- [Campaign API](http://localhost:8080)
+- [Swagger UI](http://localhost:8080/swagger/)
+- [OpenAPI JSON](http://localhost:8080/openapi/v1.json)
+- [RabbitMQ Management](http://localhost:15672)
 
-- RabbitMQ user/password: `notifications` / `notifications`.
-- PostgreSQL user/password/database: `notifications` / `notifications` / `notifications`.
+Trong Compose, Admin.Web gọi API qua `http://campaign-api:8080`. Khi chạy website trực tiếp trên máy, mặc định dùng `http://localhost:8080`.
 
-Có thể ghi đè các giá trị bằng biến môi trường `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `API_PORT` và `RABBITMQ_MANAGEMENT_PORT`. Credential mặc định chỉ dành cho demo local.
+### Cấu hình
 
-Mở console client trong terminal:
+Các giá trị mặc định dưới đây chỉ dành cho demo local:
 
-```powershell
-docker compose --profile client run --rm admin-client
-```
+- RabbitMQ: `notifications` / `notifications`
+- PostgreSQL: database, user và password đều là `notifications`
 
-Xem log của API và các Worker:
+Có thể ghi đè bằng biến môi trường:
 
-```powershell
-docker compose logs -f campaign-api notification-worker
-```
+`RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `API_PORT`, `ADMIN_WEB_PORT`, `RABBITMQ_MANAGEMENT_PORT`.
 
-Dừng hệ thống nhưng giữ lại dữ liệu:
+Không lưu credential thật trong source code. Khi dừng hệ thống, dùng `docker compose down`; lệnh này giữ dữ liệu trong các volume.
 
-```powershell
-docker compose down
-```
+## Chạy riêng Admin.Web
 
-Chỉ xóa volume khi muốn xóa cả dữ liệu PostgreSQL/RabbitMQ:
+Khởi động Campaign API trước, sau đó chạy từ thư mục repository:
 
 ```powershell
-docker compose down -v
+$env:CampaignApi__BaseUrl = "http://localhost:8080"
+dotnet run --project .\src\Admin.Web\Admin.Web.csproj
 ```
 
-## API
+Mở URL được in trong terminal (thường là `http://localhost:5132`). Browser chỉ giao tiếp với Admin.Web; website gọi Campaign API ở phía server.
 
-`POST /campaigns` tạo campaign và các delivery ở trạng thái `Pending`:
+Trong biểu mẫu, nhập mỗi người nhận trên một dòng: `email | tên`. Tên là tùy chọn.
+
+## Campaign API
+
+`POST /campaigns` nhận JSON:
 
 ```json
 {
@@ -94,42 +84,40 @@ docker compose down -v
 }
 ```
 
-Endpoints:
-
-| Method | Path | Mô tả |
+| Method | Endpoint | Chức năng |
 |---|---|---|
-| `POST` | `/campaigns` | Tạo campaign và delivery jobs |
-| `GET` | `/campaigns` | Danh sách campaign; hỗ trợ `skip`, `take` |
-| `GET` | `/campaigns/{id}` | Chi tiết và thống kê Pending/Processing/Sent/Failed |
-| `POST` | `/campaigns/{id}/start` | Bắt đầu; ghi outbox jobs trong cùng transaction |
-| `POST` | `/campaigns/{id}/retry` | Đưa các delivery Failed về Pending và xếp lại |
-| `GET` | `/campaigns/{id}/deliveries` | Tra cứu kết quả; hỗ trợ `status`, `skip`, `take` |
+| `GET` | `/campaigns?skip=0&take=50` | Danh sách và thống kê chiến dịch |
+| `POST` | `/campaigns` | Tạo chiến dịch và delivery |
+| `GET` | `/campaigns/{id}` | Chi tiết, thống kê trạng thái |
+| `PUT` | `/campaigns/{id}` | Cập nhật nội dung/người nhận; chỉ Draft |
+| `POST` | `/campaigns/{id}/start` | Bắt đầu gửi |
+| `POST` | `/campaigns/{id}/retry` | Retry delivery Failed còn lượt |
+| `GET` | `/campaigns/{id}/deliveries?status=Failed` | Kết quả người nhận; hỗ trợ `status`, `skip`, `take` |
+| `GET` | `/campaigns/{id}/deliveries/{deliveryId}/attempts` | Lịch sử các lần gửi |
 | `GET` | `/health` | Health check API và PostgreSQL |
 
-Ví dụ PowerShell:
+Email trùng trong cùng chiến dịch được gộp không phân biệt hoa thường. API không retry delivery đã gửi thành công hoặc đã hết 3 lần thử.
+
+### Ví dụ PowerShell
 
 ```powershell
-$campaign = Invoke-RestMethod -Method Post -Uri http://localhost:8080/campaigns `
-  -ContentType 'application/json' `
-  -Body '{"name":"Demo","subject":"Xin chào","body":"Nội dung","recipients":[{"email":"an@example.com","name":"An"}]}'
+$body = @{
+  name = "Demo"
+  subject = "Xin chào"
+  body = "Nội dung thông báo"
+  recipients = @(@{ email = "an@example.com"; name = "An" })
+} | ConvertTo-Json -Depth 5
 
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/campaigns/$($campaign.id)/start"
+$campaign = Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:8080/campaigns" `
+  -ContentType "application/json" -Body $body
+
+Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:8080/campaigns/$($campaign.id)/start"
 Invoke-RestMethod -Uri "http://localhost:8080/campaigns/$($campaign.id)"
 ```
 
-## Kiểm thử end-to-end
-
-Sau khi chạy Compose với ba Worker, chạy:
-
-```powershell
-.\scripts\Test-System.ps1
-```
-
-Script kiểm tra health check, tạo campaign, xác minh loại bỏ email trùng, chờ các Worker xử lý, xác minh một job thất bại có thể retry và kiểm tra thống kê cuối cùng.
-
-Worker hiện mô phỏng việc gửi thông báo bằng log, chưa gửi email/SMS thật vì bài toán chưa chọn nhà cung cấp. Địa chỉ kết thúc bằng `.invalid` dùng để demo: lần gửi đầu sẽ thất bại, sau đó có thể gọi endpoint retry để quan sát job được gửi lại thành công.
-
-## Build
+## Build và kiểm thử
 
 ```powershell
 dotnet restore
@@ -137,4 +125,14 @@ dotnet build NotificationSystem.sln
 dotnet test NotificationSystem.sln
 ```
 
-Khi chạy riêng API/Worker, cần có PostgreSQL và RabbitMQ sẵn sàng tại `localhost`; connection string và RabbitMQ settings có thể ghi đè qua environment variables. Khuyến nghị dùng Docker Compose để đảm bảo thứ tự khởi động và service name đồng nhất.
+Kiểm thử end-to-end với Worker đang chạy:
+
+```powershell
+.\scripts\Test-System.ps1 -MinimumWorkers 2
+```
+
+Script tạo chiến dịch kiểm thử, xác nhận gửi qua worker, retry và lịch sử attempts. Địa chỉ `.invalid` được sender mô phỏng dùng để tạo một lần gửi thất bại có thể retry.
+
+## Giới hạn hiện tại
+
+Worker đang dùng `SimulatedNotificationSender`, chưa gửi email/SMS thật. Muốn gửi thật cần chọn nhà cung cấp và cấu hình credential riêng qua secret hoặc biến môi trường; dự án không chứa credential giả. Exactly-once ở nhà cung cấp bên ngoài cũng không được bảo đảm nếu worker dừng sau khi provider nhận tin nhưng trước khi lưu kết quả.
