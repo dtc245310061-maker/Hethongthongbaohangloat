@@ -1,0 +1,507 @@
+{
+  "info": {
+    "_postman_id": "9e5189d7-36b8-4efb-9c20-48fb088c83a5",
+    "name": "Notification System",
+    "description": "API checks for the existing Campaign API. Run requests in order; the retry scenario uses the worker's real simulated failure for an address ending in .invalid.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - Health Check",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Healthy JSON response', function () { pm.expect(body).to.be.an('object'); pm.expect(body.status).to.eql('healthy'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Campaign Management",
+      "item": [
+        {
+          "name": "Create Campaign",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman campaign\",\n  \"subject\": \"Notification system test\",\n  \"body\": \"This campaign is created by the Postman collection.\",\n  \"recipients\": [\n    { \"email\": \"postman-recipient@example.com\", \"name\": \"Postman Recipient\" }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/campaigns"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201 Created', function () { pm.response.to.have.status(201); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Create response has required fields', function () { pm.expect(body).to.be.an('object'); pm.expect(body.id).to.be.a('string'); pm.expect(body.name).to.be.a('string'); pm.expect(body.status).to.eql('Draft'); pm.expect(body.recipientCount).to.eql(1); pm.expect(body.createdAtUtc).to.be.a('string'); });",
+                  "if (body && body.id) { pm.environment.set('campaignId', body.id); }",
+                  "pm.test('Campaign ID saved to environment', function () { pm.expect(pm.environment.get('campaignId')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get All Campaigns",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns?skip=0&take=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Campaign list response shape', function () { pm.expect(body).to.be.an('object'); pm.expect(body.campaigns).to.be.an('array'); pm.expect(body.total).to.be.a('number'); pm.expect(body.skip).to.eql(0); pm.expect(body.take).to.eql(50); });",
+                  "pm.test('Created campaign is listed', function () { pm.expect(body.campaigns.some(function (item) { return item.id === pm.environment.get('campaignId'); })).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Campaign By ID",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns/{{campaignId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Campaign details and status', function () { pm.expect(body).to.be.an('object'); pm.expect(body.id).to.eql(pm.environment.get('campaignId')); pm.expect(body.name).to.be.a('string'); pm.expect(body.subject).to.be.a('string'); pm.expect(body.body).to.be.a('string'); pm.expect(body.status).to.eql('Draft'); pm.expect(body.pendingCount).to.eql(1); pm.expect(body.processingCount).to.eql(0); pm.expect(body.sentCount).to.eql(0); pm.expect(body.failedCount).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Draft Campaign",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Postman campaign\",\n  \"subject\": \"Updated notification test\",\n  \"body\": \"Updated content while the campaign is still Draft.\",\n  \"recipients\": [\n    { \"email\": \"postman-recipient@example.com\", \"name\": \"Updated Recipient\" }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/campaigns/{{campaignId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Updated draft response shape', function () { pm.expect(body).to.be.an('object'); pm.expect(body.id).to.eql(pm.environment.get('campaignId')); pm.expect(body.name).to.eql('Updated Postman campaign'); pm.expect(body.status).to.eql('Draft'); pm.expect(body.pendingCount).to.eql(0); pm.expect(body.processingCount).to.eql(0); pm.expect(body.sentCount).to.eql(0); pm.expect(body.failedCount).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Campaign Execution",
+      "item": [
+        {
+          "name": "Start Campaign",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns/{{campaignId}}/start"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202 Accepted', function () { pm.response.to.have.status(202); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Campaign queued', function () { pm.expect(body).to.be.an('object'); pm.expect(body.id).to.eql(pm.environment.get('campaignId')); pm.expect(body.status).to.eql('Running'); pm.expect(body.recipientCount).to.eql(1); pm.expect(body.queuedJobCount).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Campaign Details After Start",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns/{{campaignId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Started campaign status and delivery counts', function () { pm.expect(body).to.be.an('object'); pm.expect(body.id).to.eql(pm.environment.get('campaignId')); pm.expect(body.status).to.be.oneOf(['Running', 'Completed']); pm.expect(body.pendingCount + body.processingCount + body.sentCount + body.failedCount).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Delivery Management",
+      "item": [
+        {
+          "name": "Get Deliveries",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns/{{campaignId}}/deliveries?skip=0&take=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Delivery list and required fields', function () { pm.expect(body).to.be.an('array').and.not.empty; body.forEach(function (item) { pm.expect(item.id).to.be.a('string'); pm.expect(item.recipientEmail).to.be.a('string'); pm.expect(item.status).to.be.oneOf(['Pending', 'Processing', 'Sent', 'Failed']); pm.expect(item.attemptCount).to.be.a('number'); pm.expect(item.createdAtUtc).to.be.a('string'); pm.expect(item.updatedAtUtc).to.be.a('string'); }); });",
+                  "if (body && body.length) { pm.environment.set('deliveryId', body[0].id); }",
+                  "pm.test('Delivery ID saved to environment', function () { pm.expect(pm.environment.get('deliveryId')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Failed Deliveries",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns/{{campaignId}}/deliveries?status=Failed&skip=0&take=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Failed-delivery filter returns only Failed records', function () { pm.expect(body).to.be.an('array'); body.forEach(function (item) { pm.expect(item.status).to.eql('Failed'); pm.expect(item.id).to.be.a('string'); pm.expect(item.attemptCount).to.be.a('number'); }); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Delivery Attempts",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns/{{campaignId}}/deliveries/{{deliveryId}}/attempts"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Attempt history response shape', function () { pm.expect(body).to.be.an('array'); body.forEach(function (attempt) { pm.expect(attempt.attemptNumber).to.be.a('number'); pm.expect(attempt.status).to.be.oneOf(['Processing', 'Sent', 'Failed']); pm.expect(attempt.startedAtUtc).to.be.a('string'); }); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Retry Management",
+      "item": [
+        {
+          "name": "Create Campaign With Simulated Failure",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman retry scenario\",\n  \"subject\": \"Simulated delivery failure\",\n  \"body\": \"The worker rejects the first attempt for this reserved test domain.\",\n  \"recipients\": [\n    { \"email\": \"retry-check@example.invalid\", \"name\": \"Retry Recipient\" }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/campaigns"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201 Created', function () { pm.response.to.have.status(201); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Failure-scenario campaign created', function () { pm.expect(body).to.be.an('object'); pm.expect(body.id).to.be.a('string'); pm.expect(body.status).to.eql('Draft'); pm.expect(body.recipientCount).to.eql(1); });",
+                  "if (body && body.id) { pm.environment.set('failureCampaignId', body.id); pm.environment.unset('failureDeliveryId'); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start Failure Scenario",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns/{{failureCampaignId}}/start"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202 Accepted', function () { pm.response.to.have.status(202); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Failure-scenario delivery queued', function () { pm.expect(body).to.be.an('object'); pm.expect(body.id).to.eql(pm.environment.get('failureCampaignId')); pm.expect(body.status).to.eql('Running'); pm.expect(body.queuedJobCount).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Failed Delivery For Retry",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns/{{failureCampaignId}}/deliveries?status=Failed&skip=0&take=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Worker produced a real Failed delivery', function () { pm.expect(body).to.be.an('array').and.not.empty; pm.expect(body[0].status).to.eql('Failed'); pm.expect(body[0].recipientEmail).to.eql('retry-check@example.invalid'); pm.expect(body[0].attemptCount).to.eql(1); pm.expect(body[0].id).to.be.a('string'); });",
+                  "if (body && body.length && body[0].status === 'Failed') { pm.environment.set('failureDeliveryId', body[0].id); }",
+                  "pm.test('Failed delivery ID saved to environment', function () { pm.expect(pm.environment.get('failureDeliveryId')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Failed Delivery Attempt History",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns/{{failureCampaignId}}/deliveries/{{failureDeliveryId}}/attempts"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('First attempt failure is recorded', function () { pm.expect(body).to.be.an('array').and.not.empty; pm.expect(body[0].attemptNumber).to.eql(1); pm.expect(body[0].status).to.eql('Failed'); pm.expect(body[0].error).to.be.a('string').and.not.empty; pm.expect(body[0].startedAtUtc).to.be.a('string'); pm.expect(body[0].completedAtUtc).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry Failed Deliveries",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns/{{failureCampaignId}}/retry"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202 Accepted', function () { pm.response.to.have.status(202); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Retry response confirms eligible delivery was queued', function () { pm.expect(body).to.be.an('object'); pm.expect(body.id).to.eql(pm.environment.get('failureCampaignId')); pm.expect(body.status).to.eql('Running'); pm.expect(body.retriedJobCount).to.be.a('number').and.above(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Deliveries After Retry",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/campaigns/{{failureCampaignId}}/deliveries?skip=0&take=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "let body; try { body = pm.response.json(); } catch (e) { body = null; }",
+                  "pm.test('Retry was processed and final delivery state is Sent', function () { pm.expect(body).to.be.an('array'); const delivery = body.find(function (item) { return item.id === pm.environment.get('failureDeliveryId'); }); pm.expect(delivery, 'retried delivery returned by API').to.be.an('object'); pm.expect(delivery.status).to.eql('Sent'); pm.expect(delivery.attemptCount).to.eql(2); pm.expect(delivery.lastError).to.eql(null); pm.expect(delivery.sentAtUtc).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 - Negative Testing",
+      "item": [
+        {
+          "name": "Reject Empty Name",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"name\":\"\",\"subject\":\"Subject\",\"body\":\"Body\",\"recipients\":[{\"email\":\"valid@example.com\"}]}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/campaigns"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 400', function () { pm.response.to.have.status(400); });", "let body; try { body = pm.response.json(); } catch (e) { body = null; }", "pm.test('Validation error is returned', function () { pm.expect(body).to.be.an('object'); pm.expect(body.error).to.be.a('string').and.not.empty; });"] } }]
+        },
+        {
+          "name": "Reject Empty Subject",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"name\":\"Name\",\"subject\":\"\",\"body\":\"Body\",\"recipients\":[{\"email\":\"valid@example.com\"}]}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/campaigns"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 400', function () { pm.response.to.have.status(400); });", "let body; try { body = pm.response.json(); } catch (e) { body = null; }", "pm.test('Validation error is returned', function () { pm.expect(body).to.be.an('object'); pm.expect(body.error).to.be.a('string').and.not.empty; });"] } }]
+        },
+        {
+          "name": "Reject Empty Body",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"name\":\"Name\",\"subject\":\"Subject\",\"body\":\"\",\"recipients\":[{\"email\":\"valid@example.com\"}]}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/campaigns"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 400', function () { pm.response.to.have.status(400); });", "let body; try { body = pm.response.json(); } catch (e) { body = null; }", "pm.test('Validation error is returned', function () { pm.expect(body).to.be.an('object'); pm.expect(body.error).to.be.a('string').and.not.empty; });"] } }]
+        },
+        {
+          "name": "Reject Invalid Email",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"name\":\"Name\",\"subject\":\"Subject\",\"body\":\"Body\",\"recipients\":[{\"email\":\"not-an-email\"}]}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/campaigns"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 400', function () { pm.response.to.have.status(400); });", "let body; try { body = pm.response.json(); } catch (e) { body = null; }", "pm.test('Email validation error is returned', function () { pm.expect(body).to.be.an('object'); pm.expect(body.error).to.be.a('string').and.not.empty; });"] } }]
+        },
+        {
+          "name": "Reject Empty Recipients",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"name\":\"Name\",\"subject\":\"Subject\",\"body\":\"Body\",\"recipients\":[]}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/campaigns"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 400', function () { pm.response.to.have.status(400); });", "let body; try { body = pm.response.json(); } catch (e) { body = null; }", "pm.test('Recipient validation error is returned', function () { pm.expect(body).to.be.an('object'); pm.expect(body.error).to.be.a('string').and.not.empty; });"] } }]
+        },
+        {
+          "name": "Reject Recipient Without Email",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"name\":\"Name\",\"subject\":\"Subject\",\"body\":\"Body\",\"recipients\":[{\"name\":\"No email\"}]}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/campaigns"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 400', function () { pm.response.to.have.status(400); });", "let body; try { body = pm.response.json(); } catch (e) { body = null; }", "pm.test('Recipient email validation error is returned', function () { pm.expect(body).to.be.an('object'); pm.expect(body.error).to.be.a('string').and.not.empty; });"] } }]
+        },
+        {
+          "name": "Get Nonexistent Campaign",
+          "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/campaigns/{{missingCampaignId}}" },
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["pm.variables.set('missingCampaignId', pm.variables.replaceIn('{{$guid}}'));"] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 404 for a generated nonexistent GUID', function () { pm.response.to.have.status(404); });"] } }
+          ]
+        },
+        {
+          "name": "Get Campaign With Malformed GUID",
+          "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/campaigns/not-a-guid" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Malformed GUID route is not found', function () { pm.response.to.have.status(404); });"] } }]
+        },
+        {
+          "name": "Reject Update After Start",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"name\":\"Invalid update\",\"subject\":\"Subject\",\"body\":\"Body\",\"recipients\":[{\"email\":\"postman-recipient@example.com\"}]}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/campaigns/{{campaignId}}"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 409 for a non-draft campaign', function () { pm.response.to.have.status(409); });", "let body; try { body = pm.response.json(); } catch (e) { body = null; }", "pm.test('Conflict explains draft-only update', function () { pm.expect(body).to.be.an('object'); pm.expect(body.error).to.include('Only draft campaigns'); });"] } }]
+        },
+        {
+          "name": "Reject Starting Campaign Again",
+          "request": { "method": "POST", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/campaigns/{{campaignId}}/start" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 409 when starting a non-draft campaign', function () { pm.response.to.have.status(409); });", "let body; try { body = pm.response.json(); } catch (e) { body = null; }", "pm.test('Conflict error is returned', function () { pm.expect(body).to.be.an('object'); pm.expect(body.error).to.be.a('string').and.not.empty; });"] } }]
+        },
+        {
+          "name": "Reject Retry Without Eligible Failed Deliveries",
+          "request": { "method": "POST", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/campaigns/{{campaignId}}/retry" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 409 when there is no eligible failed delivery', function () { pm.response.to.have.status(409); });", "let body; try { body = pm.response.json(); } catch (e) { body = null; }", "pm.test('Retry conflict explains eligibility and limit', function () { pm.expect(body).to.be.an('object'); pm.expect(body.error).to.include('no failed deliveries eligible for retry'); pm.expect(body.error).to.include('3 total attempts'); });"] } }]
+        },
+        {
+          "name": "Reject Unsupported HTTP Method",
+          "request": { "method": "DELETE", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/campaigns/{{campaignId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 405 for unsupported method', function () { pm.response.to.have.status(405); });"] } }]
+        }
+      ]
+    }
+  ],
+  "variable": []
+}
