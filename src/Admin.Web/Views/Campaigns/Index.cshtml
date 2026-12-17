@@ -23,6 +23,16 @@
             <h2>Danh sách chiến dịch</h2>
             <p class="text-muted">Tổng cộng @Model.Total chiến dịch</p>
         </div>
+        <form method="get" asp-action="Index" class="page-size-form">
+            <label for="take">Số Campaign/trang</label>
+            <select id="take" name="take" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="5" selected="@(Model.Take == 5)">5</option>
+                <option value="10" selected="@(Model.Take == 10)">10</option>
+                <option value="20" selected="@(Model.Take == 20)">20</option>
+                <option value="50" selected="@(Model.Take == 50)">50</option>
+            </select>
+            <input type="hidden" name="page" value="1" />
+        </form>
     </div>
     @if (Model.Campaigns.Count == 0 && string.IsNullOrWhiteSpace(Model.ErrorMessage))
     {
@@ -68,14 +78,43 @@
         </div>
     }
     <nav class="pagination-row" aria-label="Phân trang chiến dịch">
-        @if (Model.Skip > 0)
+        <span class="pagination-range">
+            @(Model.Total == 0 ? "0 Campaign" : $"{Model.Skip + 1}-{Math.Min(Model.Skip + Model.Campaigns.Count, Model.Total)} / {Model.Total}")
+        </span>
+        @if (Model.HasPreviousPage)
         {
-            <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-skip="@Math.Max(0, Model.Skip - Model.Take)" asp-route-take="@Model.Take">Trang trước</a>
+            <a class="btn btn-sm btn-outline-secondary"
+               asp-action="Index"
+               asp-route-page="@(Model.CurrentPage - 1)"
+               asp-route-take="@Model.Take">Trang trước</a>
         }
-        <span>@(Model.Total == 0 ? 0 : Model.Skip + 1)-@Math.Min(Model.Skip + Model.Campaigns.Count, Model.Total) / @Model.Total</span>
-        @if (Model.Skip + Model.Campaigns.Count < Model.Total)
+        else
         {
-            <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-skip="@(Model.Skip + Model.Take)" asp-route-take="@Model.Take">Trang sau</a>
+            <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Trang trước</span>
+        }
+        <form method="get" asp-action="Index" class="page-number-form">
+            <label for="page">Trang</label>
+            <select id="page" name="page" class="form-select form-select-sm" onchange="this.form.submit()">
+                @for (var pageNumber = 1; pageNumber <= Model.TotalPages; pageNumber++)
+                {
+                    <option value="@pageNumber" selected="@(Model.CurrentPage == pageNumber)">
+                        @pageNumber
+                    </option>
+                }
+            </select>
+            <span>/ @Model.TotalPages</span>
+            <input type="hidden" name="take" value="@Model.Take" />
+        </form>
+        @if (Model.HasNextPage)
+        {
+            <a class="btn btn-sm btn-outline-secondary"
+               asp-action="Index"
+               asp-route-page="@(Model.CurrentPage + 1)"
+               asp-route-take="@Model.Take">Trang tiếp theo</a>
+        }
+        else
+        {
+            <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Trang tiếp theo</span>
         }
     </nav>
 </section>

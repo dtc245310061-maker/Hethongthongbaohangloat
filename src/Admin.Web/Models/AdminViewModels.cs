@@ -19,6 +19,10 @@ public sealed class CampaignListViewModel
     public int Total { get; set; }
     public int Skip { get; set; }
     public int Take { get; set; }
+    public int CurrentPage { get; set; } = 1;
+    public int TotalPages { get; set; }
+    public bool HasPreviousPage => CurrentPage > 1;
+    public bool HasNextPage => CurrentPage < TotalPages;
     public string? ErrorMessage { get; set; }
 }
 

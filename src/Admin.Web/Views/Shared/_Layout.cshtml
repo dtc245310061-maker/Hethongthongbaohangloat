@@ -10,6 +10,12 @@
     <link rel="stylesheet" href="~/Admin.Web.styles.css" asp-append-version="true" />
 </head>
 <body>
+    <div id="page-loading" class="page-loading" aria-hidden="true" role="status">
+        <div class="loading-card">
+            <span class="loading-spinner" aria-hidden="true"></span>
+            <span>Đang xử lý...</span>
+        </div>
+    </div>
     <div class="admin-shell">
         <aside class="sidebar">
             <a class="brand" asp-controller="Home" asp-action="Index">

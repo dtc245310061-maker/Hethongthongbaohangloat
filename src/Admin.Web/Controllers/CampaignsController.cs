@@ -10,19 +10,47 @@ public sealed class CampaignsController(
     CampaignApiClient campaignApi,
     ILogger<CampaignsController> logger) : CampaignControllerBase(logger)
 {
+    private const int CampaignListPageSize = 10;
     private const int DefaultPageSize = 50;
     private const int ApiPageSize = 200;
     private const int MaximumRecipients = 10_000;
 
     [HttpGet("")]
-    public async Task<IActionResult> Index(int skip = 0, int take = DefaultPageSize, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Index(int page = 1, int take = CampaignListPageSize, CancellationToken cancellationToken = default)
     {
-        var model = new CampaignListViewModel { Skip = skip, Take = take };
+        var allowedPageSizes = new[] { 5, 10, 20, 50 };
+        if (!allowedPageSizes.Contains(take))
+        {
+            take = CampaignListPageSize;
+        }
+
+        if (page < 1)
+        {
+            page = 1;
+        }
+
+        var model = new CampaignListViewModel { Take = take, CurrentPage = page };
         try
         {
-            var response = await campaignApi.GetCampaignsAsync(skip, take, cancellationToken);
+            var response = await campaignApi.GetCampaignsAsync((page - 1) * take, take, cancellationToken);
             model.Campaigns = response.Campaigns;
             model.Total = response.Total;
+            model.TotalPages = model.Total == 0
+                ? 1
+                : (int)Math.Ceiling(model.Total / (double)model.Take);
+
+            if (page > model.TotalPages)
+            {
+                page = model.TotalPages;
+                model.CurrentPage = page;
+                model.Skip = (page - 1) * take;
+                response = await campaignApi.GetCampaignsAsync(model.Skip, take, cancellationToken);
+                model.Campaigns = response.Campaigns;
+            }
+            else
+            {
+                model.Skip = (page - 1) * take;
+            }
         }
         catch (Exception exception) when (TryHandleApiError(exception))
         {

@@ -1,4 +1,18 @@
-﻿// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
-// for details on configuring this project to bundle and minify static web assets.
+﻿document.addEventListener("DOMContentLoaded", function () {
+    const loading = document.getElementById("page-loading");
 
-// Write your JavaScript code.
+    document.querySelectorAll("form").forEach(function (form) {
+        form.addEventListener("submit", function () {
+            if (!form.checkValidity || form.checkValidity()) {
+                if (loading) {
+                    loading.classList.add("show");
+                    loading.setAttribute("aria-hidden", "false");
+                }
+
+                form.querySelectorAll("button[type='submit']").forEach(function (button) {
+                    button.disabled = true;
+                });
+            }
+        });
+    });
+});

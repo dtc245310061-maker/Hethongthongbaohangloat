@@ -25,6 +25,52 @@ body {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
 }
 
+.page-loading {
+  position: fixed;
+  z-index: 1060;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgb(23 35 59 / 32%);
+  backdrop-filter: blur(2px);
+}
+
+.page-loading.show {
+  display: flex;
+}
+
+.loading-card {
+  display: flex;
+  min-width: 155px;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  padding: 16px 19px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 35px rgb(23 35 59 / 18%);
+  color: #475672;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.loading-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #dce4f5;
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: loading-spin 0.75s linear infinite;
+}
+
+@keyframes loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 a {
   text-decoration: none;
 }
@@ -518,6 +564,34 @@ a {
   margin-top: 17px;
   color: var(--muted);
   font-size: 12px;
+}
+
+.page-size-form,
+.page-number-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.page-size-form label,
+.page-number-form label {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.page-size-form select {
+  width: 76px;
+}
+
+.page-number-form select {
+  width: 68px;
+}
+
+.pagination-range {
+  margin-right: auto;
+  white-space: nowrap;
 }
 
 .btn {
